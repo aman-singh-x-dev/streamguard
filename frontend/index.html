@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StreamGuard MLOps — Anomaly &amp; Drift Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-2: #0f172a;
+  --ink: #f8fafc;
+  --soft: #cbd5e1;
+  --muted: #94a3b8;
+  --line: #1f2937;
+  --line-2: #334155;
+  --cyan: #0284c7;
+  --cyan-hover: #0369a1;
+  --green: #10b981;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+
+.topbar {
+  background: var(--surface-2); border-bottom: 1px solid var(--line);
+  padding: 14px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+}
+.brand { display: flex; align-items: center; gap: 11px; }
+.brand-mark {
+  width: 34px; height: 34px; border-radius: 8px; background: var(--cyan); color: #fff;
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+.brand p { margin: 0; font-size: 12px; color: var(--muted); }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.wrap { max-width: 1380px; margin: 0 auto; padding: 20px 24px 48px; }
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; }
+.section { margin-top: 16px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 17px; }
+.kpi { padding: 14px 16px; }
+.kpi-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.kpi-val { font-size: 24px; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.card-title { margin: 0; font-size: 15px; font-weight: 600; }
+.card-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.small { font-size: 12px; color: var(--muted); }
+
+.pill {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; border: 1px solid transparent; white-space: nowrap;
+}
+.pill.green { background: rgba(16, 185, 129, 0.14); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }
+.pill.amber { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border-color: rgba(245, 158, 11, 0.35); }
+.pill.red { background: rgba(239, 68, 68, 0.14); color: #f87171; border-color: rgba(239, 68, 68, 0.35); }
+.pill.cyan { background: rgba(2, 132, 199, 0.16); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); }
+.pill.gray { background: #1e293b; color: var(--soft); border-color: var(--line-2); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink);
+  border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: #1e293b; }
+.btn.primary { background: var(--cyan); border-color: var(--cyan); color: #fff; }
+.btn.primary:hover:not(:disabled) { background: var(--cyan-hover); }
+.btn.warn { background: #b45309; border-color: #d97706; color: #fff; }
+.btn.danger { background: #b91c1c; border-color: #dc2626; color: #fff; }
+.btn.sm { padding: 5px 10px; font-size: 12px; }
+
+.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; }
+.tbl th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.tbl tr:last-child td { border-bottom: 0; }
+
+.psi-track { width: 90px; height: 7px; background: #1e293b; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+.psi-fill { display: block; height: 100%; }
+
+.chart-box { width: 100%; height: 190px; background: #0f172a; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+
+.toast { position: fixed; right: 20px; bottom: 20px; background: #1e293b; color: #fff; border: 1px solid var(--line-2); padding: 10px 14px; border-radius: 8px; font-size: 13px; z-index: 50; }
+
+@media (max-width: 1000px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .topbar { padding: 12px 16px; }
+  .wrap { padding: 14px 14px 40px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+    </div>
+    <div>
+      <h1>StreamGuard MLOps</h1>
+      <p>IsolationForest Anomaly Detection, PSI/KS Drift Monitor &amp; Registry</p>
+    </div>
+  </div>
+  <div class="controls">
+    <button class="btn primary" onclick="stepStream('normal', 10)">Emit Normal Batch</button>
+    <button class="btn danger" onclick="stepStream('anomaly', 5)">Inject Anomaly Burst</button>
+    <button class="btn warn" onclick="stepStream('drift', 25)">Simulate Covariate Drift</button>
+    <button class="btn" id="autoBtn" onclick="toggleAuto()">Auto Stream: OFF</button>
+    <a class="btn sm" href="/metrics" target="_blank">/metrics</a>
+    <button class="btn sm" onclick="resetDemo()">Reset Baseline</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Live Anomaly Risk Timeline (Latest 50 Events)</h2>
+          <p class="card-sub">IsolationForest normalized risk score (&ge; 0.50 triggers anomaly alert with feature Z-score attribution).</p>
+        </div>
+        <span class="pill cyan" id="wsBadge">WS: CONNECTING</span>
+      </div>
+      <div class="chart-box" id="chartSlot"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Model Registry &amp; Rollback</h2>
+          <p class="card-sub">Immutable serialized artifacts with SHA-256 checksums benchmarked on holdout anomaly spikes.</p>
+        </div>
+        <button class="btn primary sm" onclick="retrainModel()">Retrain New Version</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>Version</th><th>Holdout F1</th><th>P / R</th><th>Samples</th><th>Action</th></tr></thead>
+          <tbody id="modelsTbl"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2 section">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Feature Data Drift Monitor (PSI &amp; KS-Test)</h2>
+          <p class="card-sub">10-bin Population Stability Index vs. 300-row training baseline (PSI &ge; 0.25 critical drift).</p>
+        </div>
+        <span id="driftPill"></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>Feature</th><th>PSI</th><th>KS Stat (p)</th><th>Base -&gt; Live Mean</th><th>Status</th></tr></thead>
+          <tbody id="driftTbl"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Scored Event &amp; Alert Stream</h2>
+          <p class="card-sub">Latest scored events showing top contributing Z-score driver.</p>
+        </div>
+      </div>
+      <div style="overflow-x:auto;max-height:360px">
+        <table class="tbl">
+          <thead><tr><th>ID</th><th>Verdict</th><th>Risk</th><th>Top Driver</th><th>Latency</th></tr></thead>
+          <tbody id="eventsTbl"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="toastSlot"></div>
+
+<script>
+const state = { ov: null, timer: null };
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+}
+
+function showToast(msg) {
+  const s = document.getElementById('toastSlot');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  s.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function driftBadge(status) {
+  const cls = status === 'HEALTHY' ? 'green' : status === 'WARNING' ? 'amber' : status === 'CRITICAL_DRIFT' ? 'red' : 'gray';
+  return `<span class="pill ${cls}">${esc(status)}</span>`;
+}
+
+function renderAll(ov) {
+  state.ov = ov;
+  const active = ov.active_model;
+  const stats = ov.stats;
+  const drift = ov.drift;
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="card kpi"><div class="kpi-lbl">Active Model</div><div class="kpi-val mono">${esc(active.version)}</div><div class="kpi-sub">Holdout F1: ${(active.val_f1 * 100).toFixed(1)}%</div></div>
+    <div class="card kpi"><div class="kpi-lbl">Events Scored</div><div class="kpi-val">${stats.total_events}</div><div class="kpi-sub">Avg ${stats.avg_inference_ms} ms/event</div></div>
+    <div class="card kpi"><div class="kpi-lbl">Anomalies Flagged</div><div class="kpi-val" style="color:var(--red)">${stats.anomalies}</div><div class="kpi-sub">${((stats.anomalies / Math.max(1, stats.total_events)) * 100).toFixed(1)}% stream rate</div></div>
+    <div class="card kpi"><div class="kpi-lbl">Max Feature PSI</div><div class="kpi-val">${drift.max_psi}</div><div class="kpi-sub">${drift.drifted_features} feature(s) shifted</div></div>
+    <div class="card kpi"><div class="kpi-lbl">Drift Status</div><div style="margin-top:8px">${driftBadge(drift.status)}</div><div class="kpi-sub">Window: ${drift.window_size} events</div></div>
+  `;
+
+  document.getElementById('driftPill').innerHTML = driftBadge(drift.status);
+
+  document.getElementById('modelsTbl').innerHTML = ov.versions.map((v) => `
+    <tr>
+      <td class="mono" style="font-weight:600">${esc(v.version)} ${v.is_active ? '<span class="pill green">ACTIVE</span>' : ''}</td>
+      <td class="mono">${(v.val_f1 * 100).toFixed(1)}%</td>
+      <td class="mono">${(v.val_precision * 100).toFixed(0)}% / ${(v.val_recall * 100).toFixed(0)}%</td>
+      <td class="mono">${v.train_samples}</td>
+      <td>${v.is_active ? '<span class="small">Live</span>' : `<button class="btn sm" onclick="rollbackModel('${esc(v.version)}')">Activate</button>`}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('driftTbl').innerHTML = (drift.features || []).map((f) => {
+    const pct = Math.min(100, Math.round((f.psi / 0.4) * 100));
+    const col = f.status === 'CRITICAL_DRIFT' ? 'var(--red)' : f.status === 'WARNING' ? 'var(--amber)' : 'var(--green)';
+    return `
+      <tr>
+        <td class="mono">${esc(f.feature)}</td>
+        <td class="mono"><span class="psi-track"><i class="psi-fill" style="width:${pct}%;background:${col}"></i></span>${f.psi}</td>
+        <td class="mono">${f.ks_stat} <span class="small">(p=${f.ks_pvalue})</span></td>
+        <td class="mono">${f.baseline_mean} -&gt; ${f.live_mean}</td>
+        <td>${driftBadge(f.status)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  document.getElementById('eventsTbl').innerHTML = ov.recent_events.slice(0, 25).map((e) => `
+    <tr>
+      <td class="mono">#${e.id}</td>
+      <td><span class="pill ${e.is_anomaly ? 'red' : 'green'}">${esc(e.verdict)}</span></td>
+      <td class="mono">${e.risk_score.toFixed(3)}</td>
+      <td class="mono">${esc(e.top_feature)} (z=${e.top_zscore})</td>
+      <td class="mono">${e.latency_ms} ms</td>
+    </tr>
+  `).join('');
+
+  renderTimelineChart(ov.recent_events.slice(0, 50).reverse());
+}
+
+function renderTimelineChart(events) {
+  const slot = document.getElementById('chartSlot');
+  if (!events.length) { slot.innerHTML = ''; return; }
+  const w = 680, h = 166, pad = 14;
+  const threshY = pad + (1 - 0.5) * (h - 2 * pad);
+  const pts = events.map((e, i) => {
+    const x = pad + (i / Math.max(1, events.length - 1)) * (w - 2 * pad);
+    const y = pad + (1 - Math.min(1, Math.max(0, e.risk_score))) * (h - 2 * pad);
+    return { x, y, anom: e.is_anomaly };
+  });
+  const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const dots = pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.anom ? 4 : 2.5}" fill="${p.anom ? '#ef4444' : '#38bdf8'}" />`).join('');
+  slot.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="none">
+      <line x1="${pad}" y1="${threshY}" x2="${w - pad}" y2="${threshY}" stroke="#ef4444" stroke-dasharray="4 4" stroke-opacity="0.55" />
+      <polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${poly}" />
+      ${dots}
+    </svg>
+  `;
+}
+
+async function stepStream(mode, count) {
+  try {
+    const res = await api('/api/stream/step', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, count }),
+    });
+    renderAll(res.overview);
+    showToast(`Scored ${res.generated} ${mode} telemetry event(s).`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function retrainModel() {
+  try {
+    const res = await api('/api/model/retrain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contamination: 0.04 }),
+    });
+    renderAll(res.overview);
+    showToast(`Trained and promoted ${res.active_model.version} (F1=${(res.active_model.val_f1 * 100).toFixed(1)}%).`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function rollbackModel(version) {
+  try {
+    const res = await api('/api/model/rollback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version }),
+    });
+    renderAll(res.overview);
+    showToast(`Activated model ${version}.`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function resetDemo() {
+  const res = await api('/api/demo/reset', { method: 'POST' });
+  renderAll(res.overview);
+  showToast('Reset telemetry stream and active model to v1 baseline.');
+}
+
+function toggleAuto() {
+  const btn = document.getElementById('autoBtn');
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+    btn.textContent = 'Auto Stream: OFF';
+  } else {
+    state.timer = setInterval(() => stepStream('normal', 4), 2500);
+    btn.textContent = 'Auto Stream: ON';
+  }
+}
+
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws/stream`);
+  const badge = document.getElementById('wsBadge');
+  ws.onopen = () => { badge.textContent = 'WS: LIVE'; badge.className = 'pill green'; };
+  ws.onclose = () => { badge.textContent = 'WS: RECONNECTING'; badge.className = 'pill amber'; setTimeout(connectWs, 3000); };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.overview) renderAll(msg.overview);
+  };
+}
+
+api('/api/overview').then(renderAll).then(connectWs);
+</script>
+</body>
+</html>
