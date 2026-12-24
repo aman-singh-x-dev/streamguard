@@ -1,12 +1,13 @@
 from __future__ import annotations
 import json
+import pickle
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .ml import generate_baseline, score_event, train_detector
+from .ml import FEATURES, evaluate_holdout, generate_baseline, score_event, train_detector
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -41,6 +42,7 @@ def init_db() -> None:
                 val_recall REAL NOT NULL,
                 val_f1 REAL NOT NULL,
                 checksum TEXT NOT NULL,
+                confusion_json TEXT NOT NULL DEFAULT '{}',
                 is_active INTEGER NOT NULL DEFAULT 0,
                 artifact BLOB NOT NULL
             );
@@ -58,9 +60,45 @@ def init_db() -> None:
             );
             """
         )
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(model_versions)").fetchall()}
+        if "confusion_json" not in cols:
+            con.execute("ALTER TABLE model_versions ADD COLUMN confusion_json TEXT NOT NULL DEFAULT '{}'")
         cnt = con.execute("SELECT COUNT(*) FROM model_versions").fetchone()[0]
         if cnt == 0:
             _seed_initial(con)
+        else:
+            _backfill_missing_confusion(con)
+
+
+def _backfill_missing_confusion(con: sqlite3.Connection) -> None:
+    rows = con.execute(
+        "SELECT version, rowid, artifact, confusion_json FROM model_versions"
+    ).fetchall()
+    for row in rows:
+        raw = row["confusion_json"] or "{}"
+        if raw != "{}":
+            continue
+        bundle = pickle.loads(row["artifact"])
+        seed = 42 if row["version"] == "v1" else 42 + int(row["rowid"])
+        metrics = evaluate_holdout(bundle["scaler"], bundle["clf"], seed=seed)
+        con.execute(
+            "UPDATE model_versions SET confusion_json=? WHERE version=?",
+            (json.dumps(metrics["confusion"]), row["version"]),
+        )
+
+
+def _format_model_meta(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+    d = dict(row)
+    d.pop("artifact", None)
+    raw_conf = d.pop("confusion_json", "{}") or "{}"
+    try:
+        confusion = json.loads(raw_conf)
+    except json.JSONDecodeError:
+        confusion = {}
+    d["confusion"] = confusion
+    checksum = str(d.get("checksum") or "")
+    d["checksum_prefix"] = checksum[:12]
+    return d
 
 
 def _seed_initial(con: sqlite3.Connection) -> None:
@@ -75,8 +113,8 @@ def _seed_initial(con: sqlite3.Connection) -> None:
     now = datetime.now(timezone.utc).isoformat()
     con.execute(
         """
-        INSERT INTO model_versions(version, created_at, contamination, train_samples, val_precision, val_recall, val_f1, checksum, is_active, artifact)
-        VALUES(?,?,?,?,?,?,?,?,1,?)
+        INSERT INTO model_versions(version, created_at, contamination, train_samples, val_precision, val_recall, val_f1, checksum, confusion_json, is_active, artifact)
+        VALUES(?,?,?,?,?,?,?,?,?,1,?)
         """,
         (
             "v1",
@@ -87,6 +125,7 @@ def _seed_initial(con: sqlite3.Connection) -> None:
             trained["val_recall"],
             trained["val_f1"],
             trained["checksum"],
+            json.dumps(trained["confusion"]),
             trained["artifact"],
         ),
     )
@@ -115,17 +154,16 @@ def get_active_model() -> dict[str, Any]:
 
 
 def get_active_model_meta() -> dict[str, Any]:
-    m = get_active_model()
-    return {k: v for k, v in m.items() if k != "artifact"}
+    return _format_model_meta(get_active_model())
 
 
 def list_model_versions() -> list[dict[str, Any]]:
     with db() as con:
         rows = con.execute(
-            "SELECT version, created_at, contamination, train_samples, val_precision, val_recall, val_f1, checksum, is_active "
+            "SELECT version, created_at, contamination, train_samples, val_precision, val_recall, val_f1, checksum, confusion_json, is_active "
             "FROM model_versions ORDER BY rowid DESC"
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_format_model_meta(r) for r in rows]
 
 
 def get_baseline_rows() -> list[dict[str, float]]:
@@ -169,7 +207,7 @@ def get_event_stats() -> dict[str, Any]:
 def retrain_new_version(contamination: float = 0.04) -> dict[str, Any]:
     recent = get_recent_events(limit=120)
     baseline = get_baseline_rows()
-    combined = baseline[-180:] + [{k: r[k] for k in baseline[0]} for r in recent if not r["is_anomaly"]]
+    combined = baseline[-180:] + [{k: r[k] for k in FEATURES} for r in recent if not r["is_anomaly"]]
     if len(combined) < 50:
         combined = baseline
 
@@ -183,8 +221,8 @@ def retrain_new_version(contamination: float = 0.04) -> dict[str, Any]:
         con.execute("UPDATE model_versions SET is_active=0")
         con.execute(
             """
-            INSERT INTO model_versions(version, created_at, contamination, train_samples, val_precision, val_recall, val_f1, checksum, is_active, artifact)
-            VALUES(?,?,?,?,?,?,?,?,1,?)
+            INSERT INTO model_versions(version, created_at, contamination, train_samples, val_precision, val_recall, val_f1, checksum, confusion_json, is_active, artifact)
+            VALUES(?,?,?,?,?,?,?,?,?,1,?)
             """,
             (
                 new_ver,
@@ -195,6 +233,7 @@ def retrain_new_version(contamination: float = 0.04) -> dict[str, Any]:
                 trained["val_recall"],
                 trained["val_f1"],
                 trained["checksum"],
+                json.dumps(trained["confusion"]),
                 trained["artifact"],
             ),
         )

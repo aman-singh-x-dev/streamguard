@@ -1,13 +1,15 @@
 from __future__ import annotations
 import asyncio
+import math
 import time
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from pydantic import BaseModel, Field, field_validator
 
 from .drift import compute_drift_report
 from .ml import FEATURES, generate_anomalies, generate_baseline, score_event
@@ -43,26 +45,61 @@ app.add_middleware(
 init_db()
 
 
+def _sanitize_validation_value(val: Any) -> Any:
+    if isinstance(val, float) and not math.isfinite(val):
+        return str(val)
+    if isinstance(val, dict):
+        return {k: _sanitize_validation_value(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_sanitize_validation_value(v) for v in val]
+    return val
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _sanitize_validation_value(exc.errors())},
+    )
+
+
+NonNegativeFiniteFloat = Annotated[float, Field(ge=0.0, allow_inf_nan=False)]
+
+
 class StreamStepRequest(BaseModel):
-    count: int = 8
-    mode: str = "normal"  # normal | anomaly | drift
+    count: int = Field(default=8, ge=1, le=40)
+    mode: Literal["normal", "anomaly", "drift"] = "normal"
 
 
 class TelemetryEventInput(BaseModel):
-    latency_ms: float
-    amount_inr: float
-    error_rate: float
-    tx_velocity: float
-    cpu_pct: float
-    payload_kb: float
+    latency_ms: NonNegativeFiniteFloat
+    amount_inr: NonNegativeFiniteFloat
+    error_rate: NonNegativeFiniteFloat
+    tx_velocity: NonNegativeFiniteFloat
+    cpu_pct: NonNegativeFiniteFloat
+    payload_kb: NonNegativeFiniteFloat
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def check_finite_non_negative(cls, value: float) -> float:
+        if not math.isfinite(value) or value < 0.0:
+            raise ValueError("Metric must be a finite non-negative number")
+        return value
 
 
 class RetrainRequest(BaseModel):
-    contamination: float = 0.04
+    contamination: float = Field(default=0.04, ge=0.01, le=0.25, allow_inf_nan=False)
+
+    @field_validator("contamination", mode="after")
+    @classmethod
+    def check_contamination(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Contamination must be finite")
+        return value
 
 
 class RollbackRequest(BaseModel):
-    version: str
+    version: str = Field(..., min_length=1, max_length=32)
 
 
 class ConnectionManager:
@@ -79,7 +116,7 @@ class ConnectionManager:
 
     async def broadcast(self, payload: dict[str, Any]):
         dead: list[WebSocket] = []
-        for ws in self.clients:
+        for ws in list(self.clients):
             try:
                 await ws.send_json(payload)
             except Exception:
@@ -126,11 +163,12 @@ def overview():
 
 
 @app.post("/api/score")
-def score_single(event: TelemetryEventInput):
+async def score_single(event: TelemetryEventInput):
     active = get_active_model()
     data = event.model_dump()
     scoring = score_event(active["artifact"], data)
     saved = record_scored_event(active["version"], data, scoring)
+    await ws_manager.broadcast({"type": "score", "event": saved, "overview": _build_overview()})
     return saved
 
 
@@ -158,24 +196,30 @@ async def stream_step(payload: StreamStepRequest):
 
 
 @app.post("/api/model/retrain")
-def model_retrain(payload: RetrainRequest):
+async def model_retrain(payload: RetrainRequest):
     contam = min(0.25, max(0.01, payload.contamination))
     meta = retrain_new_version(contamination=contam)
-    return {"status": "retrained", "active_model": meta, "overview": _build_overview()}
+    overview_data = _build_overview()
+    await ws_manager.broadcast({"type": "retrain", "overview": overview_data})
+    return {"status": "retrained", "active_model": meta, "overview": overview_data}
 
 
 @app.post("/api/model/rollback")
-def model_rollback(payload: RollbackRequest):
+async def model_rollback(payload: RollbackRequest):
     meta = activate_version(payload.version.strip())
     if not meta:
         raise HTTPException(404, f"Model version '{payload.version}' not found")
-    return {"status": "activated", "active_model": meta, "overview": _build_overview()}
+    overview_data = _build_overview()
+    await ws_manager.broadcast({"type": "rollback", "overview": overview_data})
+    return {"status": "activated", "active_model": meta, "overview": overview_data}
 
 
 @app.post("/api/demo/reset")
-def demo_reset():
+async def demo_reset():
     meta = reset_system()
-    return {"status": "reset", "active_model": meta, "overview": _build_overview()}
+    overview_data = _build_overview()
+    await ws_manager.broadcast({"type": "reset", "overview": overview_data})
+    return {"status": "reset", "active_model": meta, "overview": overview_data}
 
 
 @app.get("/metrics", response_class=PlainTextResponse)
@@ -183,6 +227,7 @@ def prometheus_metrics():
     ov = _build_overview()
     stats = ov["stats"]
     active = ov["active_model"]
+    drift = ov["drift"]
     lines = [
         "# HELP streamguard_events_total Total scored telemetry events",
         "# TYPE streamguard_events_total counter",
@@ -196,10 +241,13 @@ def prometheus_metrics():
         "# HELP streamguard_active_model_f1 Holdout F1 score of active model version",
         "# TYPE streamguard_active_model_f1 gauge",
         f'streamguard_active_model_f1{{version="{active["version"]}"}} {active["val_f1"]}',
+        "# HELP streamguard_max_psi Maximum Population Stability Index across monitored features",
+        "# TYPE streamguard_max_psi gauge",
+        f"streamguard_max_psi {drift.get('max_psi', 0.0)}",
         "# HELP streamguard_feature_psi Population Stability Index per telemetry feature",
         "# TYPE streamguard_feature_psi gauge",
     ]
-    for feat in ov["drift"].get("features", []):
+    for feat in drift.get("features", []):
         lines.append(f'streamguard_feature_psi{{feature="{feat["feature"]}"}} {feat["psi"]}')
     return "\n".join(lines) + "\n"
 

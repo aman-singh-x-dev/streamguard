@@ -4,10 +4,10 @@ Real-time anomaly detection, covariate drift monitoring, model registry versioni
 
 ## Core Capabilities
 
-- **Anomaly Detection (`backend/app/ml.py`):** Trains a `RobustScaler` + `IsolationForest` pipeline with per-feature Z-score attribution (`top_feature`) and holdout F1/precision/recall validation.
-- **Data Drift Monitor (`backend/app/drift.py`):** Computes 10-bin **Population Stability Index (PSI)** and two-sample **Kolmogorov–Smirnov** p-values across 6 telemetry signals against the training baseline.
-- **Model Registry & Rollback (`backend/app/registry.py`):** Persists serialized `pickle` model versions + SHA-256 checksums in SQLite and supports retraining (`v2+`) and atomic version rollback (`v1`).
-- **Live Streaming & Observability (`backend/app/main.py`):** Exposes `/ws/stream`, `/api/stream/step` (`normal`, `anomaly`, `drift`), and Prometheus `/metrics`.
+- **Anomaly Detection (`backend/app/ml.py`):** Trains a `RobustScaler` + `IsolationForest` pipeline with per-feature Z-score attribution (`top_feature`, `feature_zscores`) and 150-sample holdout F1/precision/recall + confusion matrix validation.
+- **Data Drift Monitor (`backend/app/drift.py`):** Computes quantile **Population Stability Index (PSI)** and two-sample **Kolmogorov–Smirnov** p-values across 6 telemetry signals against the training baseline.
+- **Model Registry & Rollback (`backend/app/registry.py`):** Persists serialized `pickle` model versions, SHA-256 digests, and holdout confusion metrics in SQLite; supports contamination-tuned retraining (`v2+`) and atomic version rollback (`v1`).
+- **Live Streaming & Observability (`backend/app/main.py`):** Exposes `/ws/stream`, `/api/score`, `/api/stream/step` (`normal`, `anomaly`, `drift`), Prometheus `/metrics` (with in-app live preview), and strict HTTP 422 validation on non-finite/negative inputs.
 
 ## Run Locally
 

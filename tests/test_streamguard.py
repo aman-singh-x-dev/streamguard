@@ -58,14 +58,21 @@ def test_stream_scoring_anomaly_detection_and_metrics():
     assert m.status_code == 200
     assert "streamguard_events_total" in m.text
     assert "streamguard_feature_psi" in m.text
+    assert "streamguard_max_psi" in m.text
 
 
 def test_model_retrain_and_rollback():
     reset_system()
-    r1 = client.post("/api/model/retrain", json={"contamination": 0.04})
+    r1 = client.post("/api/model/retrain", json={"contamination": 0.08})
     assert r1.status_code == 200
-    new_ver = r1.json()["active_model"]["version"]
-    assert new_ver == "v2"
+    active = r1.json()["active_model"]
+    assert active["version"] == "v2"
+    assert active["contamination"] == 0.08
+    assert len(active["checksum_prefix"]) == 12
+    assert active["checksum"].startswith(active["checksum_prefix"])
+    conf = active["confusion"]
+    assert conf["holdout_total"] == 150
+    assert conf["tp"] + conf["fp"] + conf["fn"] + conf["tn"] == 150
 
     rb = client.post("/api/model/rollback", json={"version": "v1"})
     assert rb.status_code == 200
@@ -73,4 +80,73 @@ def test_model_retrain_and_rollback():
 
     missing = client.post("/api/model/rollback", json={"version": "v999"})
     assert missing.status_code == 404
+    assert client.post("/api/demo/reset").status_code == 200
+
+
+def test_strict_input_validation_422():
+    reset_system()
+    valid = {
+        "latency_ms": 80.0,
+        "amount_inr": 2400.0,
+        "error_rate": 0.01,
+        "tx_velocity": 14.0,
+        "cpu_pct": 42.0,
+        "payload_kb": 18.0,
+    }
+
+    # Negative values rejected
+    for field in valid:
+        bad = {**valid, field: -0.5}
+        res = client.post("/api/score", json=bad)
+        assert res.status_code == 422, f"Expected 422 for negative {field}"
+
+    # String NaN / Inf rejected
+    for bad_val in ("NaN", "inf", "-inf", "Infinity"):
+        res = client.post("/api/score", json={**valid, "latency_ms": bad_val})
+        assert res.status_code == 422
+
+    # Raw JSON NaN / Infinity tokens rejected
+    for raw_token in ("NaN", "Infinity", "-Infinity"):
+        raw_body = (
+            '{"latency_ms": '
+            + raw_token
+            + ', "amount_inr": 2400, "error_rate": 0.01, "tx_velocity": 14, "cpu_pct": 42, "payload_kb": 18}'
+        )
+        res = client.post("/api/score", content=raw_body, headers={"Content-Type": "application/json"})
+        assert res.status_code == 422
+
+    # Invalid contamination & stream mode/count rejected
+    assert client.post("/api/model/retrain", json={"contamination": 0.0}).status_code == 422
+    assert client.post("/api/model/retrain", json={"contamination": 0.6}).status_code == 422
+    assert client.post("/api/model/retrain", json={"contamination": "NaN"}).status_code == 422
+    assert client.post("/api/stream/step", json={"count": 0, "mode": "normal"}).status_code == 422
+    assert client.post("/api/stream/step", json={"count": 5, "mode": "bogus"}).status_code == 422
+
+
+def test_websocket_snapshot_and_live_score_broadcast():
+    reset_system()
+    with client.websocket_connect("/ws/stream") as ws:
+        snap = ws.receive_json()
+        assert snap["type"] == "snapshot"
+        assert snap["overview"]["active_model"]["version"] == "v1"
+
+        res = client.post(
+            "/api/score",
+            json={
+                "latency_ms": 85.0,
+                "amount_inr": 2500.0,
+                "error_rate": 0.012,
+                "tx_velocity": 14.0,
+                "cpu_pct": 41.0,
+                "payload_kb": 19.0,
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert "feature_zscores" in data
+        assert len(data["feature_zscores"]) == 6
+
+        msg = ws.receive_json()
+        assert msg["type"] == "score"
+        assert msg["overview"]["stats"]["total_events"] >= 46
     assert client.post("/api/demo/reset").status_code == 200

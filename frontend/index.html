@@ -4,14 +4,16 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>StreamGuard MLOps — Anomaly &amp; Drift Pipeline</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230284c7' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 18 12 15 21 9 3 6 12 2 12'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
 :root {
-  --bg: #0b1120;
+  --bg: #090e1a;
   --surface: #111827;
-  --surface-2: #0f172a;
+  --surface-2: #0d1424;
+  --surface-3: #172033;
   --ink: #f8fafc;
   --soft: #cbd5e1;
   --muted: #94a3b8;
@@ -19,6 +21,7 @@
   --line-2: #334155;
   --cyan: #0284c7;
   --cyan-hover: #0369a1;
+  --cyan-soft: #38bdf8;
   --green: #10b981;
   --amber: #f59e0b;
   --red: #ef4444;
@@ -26,41 +29,69 @@
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+html, body { max-width: 100%; overflow-x: hidden; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
 button, input, select { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
 
 .topbar {
-  background: var(--surface-2); border-bottom: 1px solid var(--line);
-  padding: 14px 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-.brand { display: flex; align-items: center; gap: 11px; }
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .brand-mark {
   width: 34px; height: 34px; border-radius: 8px; background: var(--cyan); color: #fff;
   display: grid; place-items: center; flex-shrink: 0;
 }
-.brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+.brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .brand p { margin: 0; font-size: 12px; color: var(--muted); }
 
 .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.wrap { max-width: 1380px; margin: 0 auto; padding: 20px 24px 48px; }
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-.grid-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 18px 24px 48px; }
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: 16px; }
+.grid-2 > *, .kpis > * { min-width: 0; }
 .section { margin-top: 16px; }
 
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 17px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 17px;
+  min-width: 0;
+}
 .kpi { padding: 14px 16px; }
 .kpi-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-.kpi-val { font-size: 24px; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
-.kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.kpi-val { font-size: 23px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.card-title { margin: 0; font-size: 15px; font-weight: 600; }
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.card-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .card-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
 .mono { font-family: var(--mono); font-size: 12px; }
 .small { font-size: 12px; color: var(--muted); }
 
 .pill {
-  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
   font-size: 11px; font-weight: 600; border: 1px solid transparent; white-space: nowrap;
 }
 .pill.green { background: rgba(16, 185, 129, 0.14); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }
@@ -73,33 +104,308 @@ button, input, select { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink);
   border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+  white-space: nowrap;
 }
-.btn:hover:not(:disabled) { background: #1e293b; }
+.btn:hover:not(:disabled) { background: #1e293b; border-color: #475569; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn.primary { background: var(--cyan); border-color: var(--cyan); color: #fff; }
-.btn.primary:hover:not(:disabled) { background: var(--cyan-hover); }
+.btn.primary:hover:not(:disabled) { background: var(--cyan-hover); border-color: var(--cyan-hover); }
 .btn.warn { background: #b45309; border-color: #d97706; color: #fff; }
+.btn.warn:hover:not(:disabled) { background: #92400e; }
 .btn.danger { background: #b91c1c; border-color: #dc2626; color: #fff; }
+.btn.danger:hover:not(:disabled) { background: #991b1b; }
 .btn.sm { padding: 5px 10px; font-size: 12px; }
+.btn.ghost { background: transparent; border-color: var(--line-2); color: var(--soft); }
 
+.tbl-wrap { width: 100%; overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; }
-.tbl th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 8px 8px; text-align: left; vertical-align: middle; }
+.tbl th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
 .tbl tr:last-child td { border-bottom: 0; }
+.tbl tbody tr.clickable { cursor: pointer; }
+.tbl tbody tr.clickable:hover { background: rgba(30, 41, 59, 0.55); }
 
-.psi-track { width: 90px; height: 7px; background: #1e293b; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+.psi-track { width: 82px; height: 7px; background: #1e293b; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
 .psi-fill { display: block; height: 100%; }
 
-.chart-box { width: 100%; height: 190px; background: #0f172a; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-
-.toast { position: fixed; right: 20px; bottom: 20px; background: #1e293b; color: #fff; border: 1px solid var(--line-2); padding: 10px 14px; border-radius: 8px; font-size: 13px; z-index: 50; }
-
-@media (max-width: 1000px) {
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid-2 { grid-template-columns: 1fr; }
+/* Chart & legend */
+.chart-legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+  font-size: 11.5px; color: var(--soft); margin-bottom: 8px;
 }
-@media (max-width: 600px) {
-  .topbar { padding: 12px 16px; }
-  .wrap { padding: 14px 14px 40px; }
+.leg-item { display: inline-flex; align-items: center; gap: 6px; }
+.leg-line { width: 16px; height: 2px; background: var(--cyan-soft); display: inline-block; }
+.leg-dash { width: 16px; border-top: 2px dashed var(--red); display: inline-block; }
+.leg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.chart-box {
+  position: relative;
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px 6px;
+}
+.chart-svg { display: block; width: 100%; height: auto; aspect-ratio: 720 / 235; }
+.chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+  min-width: 195px;
+  max-width: 260px;
+  display: none;
+}
+.chart-inspect {
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+/* Registry retrain bar */
+.retrain-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 11px;
+  margin-bottom: 12px;
+}
+.retrain-bar label { font-size: 12px; color: var(--soft); font-weight: 500; white-space: nowrap; }
+.retrain-bar input[type="range"] {
+  flex: 1 1 120px;
+  min-width: 100px;
+  accent-color: var(--cyan-soft);
+  cursor: pointer;
+}
+.conf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.conf-chip {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--soft);
+}
+
+/* Custom telemetry scorer */
+.scorer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 16px;
+}
+.scorer-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--soft);
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.field .hint { font-weight: 400; color: var(--muted); font-size: 11px; }
+.field input {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+}
+.field input:focus { border-color: var(--cyan-soft); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16); }
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.scorer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+.err-banner {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  font-size: 12px;
+  display: none;
+}
+.result-panel {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.result-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.risk-meter {
+  height: 9px;
+  width: 100%;
+  background: #1e293b;
+  border-radius: 999px;
+  position: relative;
+  overflow: hidden;
+}
+.risk-meter-fill { height: 100%; transition: width 0.2s ease; }
+.risk-meter-thresh {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f8fafc;
+  opacity: 0.75;
+}
+.z-list { display: flex; flex-direction: column; gap: 7px; }
+.z-row {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.z-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.z-row.top .z-name { color: var(--cyan-soft); font-weight: 600; }
+.z-track { height: 7px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+.z-fill { height: 100%; border-radius: 999px; }
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.76);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  width: 100%;
+  max-width: 780px;
+  max-height: 88vh;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+.modal-head {
+  padding: 14px 18px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.modal-body {
+  padding: 16px 18px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.prom-pre {
+  margin: 0;
+  padding: 14px;
+  background: #070b14;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+}
+.prom-comment { color: #64748b; }
+.prom-metric { color: #38bdf8; }
+.prom-label { color: #a78bfa; }
+.prom-val { color: #34d399; font-weight: 600; }
+
+#toastSlot {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 80;
+  pointer-events: none;
+}
+.toast {
+  background: #1e293b; color: #fff; border: 1px solid var(--line-2);
+  padding: 9px 14px; border-radius: 8px; font-size: 12.5px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+}
+
+@media (max-width: 1080px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-2, .scorer-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 12px 14px; }
+  .wrap { padding: 14px 12px 36px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi:last-child { grid-column: 1 / -1; }
+  .scorer-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .controls .btn { flex: 1 1 auto; }
+  .z-row { grid-template-columns: 98px minmax(0, 1fr) 54px; }
+  .chart-svg { aspect-ratio: 720 / 285; }
 }
 </style>
 </head>
@@ -113,63 +419,145 @@ button, input, select { font: inherit; color: inherit; }
     </div>
     <div>
       <h1>StreamGuard MLOps</h1>
-      <p>IsolationForest Anomaly Detection, PSI/KS Drift Monitor &amp; Registry</p>
+      <p>IsolationForest Anomaly Detection · PSI/KS Drift Monitor · Model Registry</p>
     </div>
   </div>
   <div class="controls">
-    <button class="btn primary" onclick="stepStream('normal', 10)">Emit Normal Batch</button>
-    <button class="btn danger" onclick="stepStream('anomaly', 5)">Inject Anomaly Burst</button>
-    <button class="btn warn" onclick="stepStream('drift', 25)">Simulate Covariate Drift</button>
+    <button class="btn primary" onclick="stepStream('normal', 10)">Emit Normal (10)</button>
+    <button class="btn danger" onclick="stepStream('anomaly', 5)">Anomaly Burst (5)</button>
+    <button class="btn warn" onclick="stepStream('drift', 25)">Simulate Drift (25)</button>
     <button class="btn" id="autoBtn" onclick="toggleAuto()">Auto Stream: OFF</button>
-    <a class="btn sm" href="/metrics" target="_blank">/metrics</a>
+    <button class="btn sm" id="metricsPreviewBtn" onclick="openMetricsModal()">Metrics Preview</button>
+    <a class="btn sm ghost" href="/metrics" target="_blank" rel="noopener">/metrics ↗</a>
     <button class="btn sm" onclick="resetDemo()">Reset Baseline</button>
   </div>
 </header>
 
 <main class="wrap">
-  <div class="kpis" id="kpis"></div>
+  <section class="kpis" id="kpis" aria-label="Pipeline Summary KPIs"></section>
 
-  <div class="grid-2">
+  <section class="grid-2">
     <div class="card">
       <div class="card-head">
         <div>
           <h2 class="card-title">Live Anomaly Risk Timeline (Latest 50 Events)</h2>
-          <p class="card-sub">IsolationForest normalized risk score (&ge; 0.50 triggers anomaly alert with feature Z-score attribution).</p>
+          <p class="card-sub">Normalized IsolationForest risk score; values &ge; 0.50 trigger an anomaly alert.</p>
         </div>
         <span class="pill cyan" id="wsBadge">WS: CONNECTING</span>
       </div>
-      <div class="chart-box" id="chartSlot"></div>
+      <div class="chart-legend" aria-label="Chart legend">
+        <span class="leg-item"><span class="leg-line"></span>Risk Score</span>
+        <span class="leg-item"><span class="leg-dash"></span>0.50 Threshold</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#38bdf8"></span>Normal</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#ef4444"></span>Anomaly</span>
+      </div>
+      <div class="chart-box" id="chartBox">
+        <div id="chartSlot"></div>
+        <div class="chart-tooltip" id="chartTooltip" role="status" aria-live="polite"></div>
+      </div>
+      <div class="chart-inspect" id="chartInspect">
+        <span>Hover or tap any point on the chart (or a stream row below) to inspect event details.</span>
+      </div>
     </div>
 
     <div class="card">
       <div class="card-head">
         <div>
           <h2 class="card-title">Model Registry &amp; Rollback</h2>
-          <p class="card-sub">Immutable serialized artifacts with SHA-256 checksums benchmarked on holdout anomaly spikes.</p>
+          <p class="card-sub">Immutable artifacts with SHA-256 digests and 150-sample holdout confusion metrics.</p>
         </div>
-        <button class="btn primary sm" onclick="retrainModel()">Retrain New Version</button>
       </div>
-      <div style="overflow-x:auto">
+      <div class="retrain-bar">
+        <label for="contamSlider">Contamination</label>
+        <input id="contamSlider" type="range" min="0.01" max="0.25" step="0.01" value="0.04" oninput="syncContamLabel(this.value)" />
+        <span class="pill cyan mono" id="contamReadout">0.04 (4%)</span>
+        <button class="btn primary sm" id="retrainBtn" onclick="retrainModel()">Retrain Model</button>
+      </div>
+      <div class="tbl-wrap">
         <table class="tbl">
-          <thead><tr><th>Version</th><th>Holdout F1</th><th>P / R</th><th>Samples</th><th>Action</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Version / Digest</th>
+              <th>Holdout</th>
+              <th>Confusion (150)</th>
+              <th>Action</th>
+            </tr>
+          </thead>
           <tbody id="modelsTbl"></tbody>
         </table>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div class="grid-2 section">
+  <section class="card section">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Score Custom Telemetry Event</h2>
+        <p class="card-sub">Submit an arbitrary 6-feature payload to <span class="mono">POST /api/score</span> and inspect the live risk score and per-feature Z-score attribution.</p>
+      </div>
+      <span class="pill gray mono" id="scorerModelPill">Model: v1</span>
+    </div>
+
+    <div class="scorer-grid">
+      <form id="scorerForm" onsubmit="submitCustomScore(event)" novalidate>
+        <div class="preset-row">
+          <span class="small">Presets:</span>
+          <button type="button" class="btn sm" onclick="applyPreset('normal')">Normal Baseline</button>
+          <button type="button" class="btn sm" onclick="applyPreset('fraud')">Fraud Burst</button>
+          <button type="button" class="btn sm" onclick="applyPreset('outage')">Latency Outage</button>
+          <button type="button" class="btn sm" onclick="applyPreset('exfil')">Payload Exfil</button>
+        </div>
+        <div class="scorer-fields">
+          <div class="field">
+            <label for="f_latency_ms">latency_ms <span class="hint">ms &ge; 0</span></label>
+            <input id="f_latency_ms" name="latency_ms" type="number" step="any" min="0" value="84.5" required />
+          </div>
+          <div class="field">
+            <label for="f_amount_inr">amount_inr <span class="hint">INR &ge; 0</span></label>
+            <input id="f_amount_inr" name="amount_inr" type="number" step="any" min="0" value="2400" required />
+          </div>
+          <div class="field">
+            <label for="f_error_rate">error_rate <span class="hint">ratio &ge; 0</span></label>
+            <input id="f_error_rate" name="error_rate" type="number" step="any" min="0" value="0.012" required />
+          </div>
+          <div class="field">
+            <label for="f_tx_velocity">tx_velocity <span class="hint">tx/m &ge; 0</span></label>
+            <input id="f_tx_velocity" name="tx_velocity" type="number" step="any" min="0" value="14.2" required />
+          </div>
+          <div class="field">
+            <label for="f_cpu_pct">cpu_pct <span class="hint">% &ge; 0</span></label>
+            <input id="f_cpu_pct" name="cpu_pct" type="number" step="any" min="0" value="43.0" required />
+          </div>
+          <div class="field">
+            <label for="f_payload_kb">payload_kb <span class="hint">KB &ge; 0</span></label>
+            <input id="f_payload_kb" name="payload_kb" type="number" step="any" min="0" value="18.8" required />
+          </div>
+        </div>
+        <div class="err-banner" id="scorerErr" role="alert"></div>
+        <div class="scorer-actions">
+          <span class="small">Non-negative finite floats enforced server-side (HTTP 422 on NaN/Inf/negative).</span>
+          <button type="submit" class="btn primary" id="scoreSubmitBtn">Score Event</button>
+        </div>
+      </form>
+
+      <div class="result-panel" id="scorerResult">
+        <div class="small">Run a custom event or preset to inspect exact IsolationForest risk score and per-feature Z-scores.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid-2 section">
     <div class="card">
       <div class="card-head">
         <div>
           <h2 class="card-title">Feature Data Drift Monitor (PSI &amp; KS-Test)</h2>
-          <p class="card-sub">10-bin Population Stability Index vs. 300-row training baseline (PSI &ge; 0.25 critical drift).</p>
+          <p class="card-sub">Quantile Population Stability Index vs. 300-row training baseline (PSI &ge; 0.25 critical drift).</p>
         </div>
         <span id="driftPill"></span>
       </div>
-      <div style="overflow-x:auto">
+      <div class="tbl-wrap">
         <table class="tbl">
-          <thead><tr><th>Feature</th><th>PSI</th><th>KS Stat (p)</th><th>Base -&gt; Live Mean</th><th>Status</th></tr></thead>
+          <thead><tr><th>Feature</th><th>PSI</th><th>KS Stat (p)</th><th>Base &rarr; Live Mean</th><th>Status</th></tr></thead>
           <tbody id="driftTbl"></tbody>
         </table>
       </div>
@@ -179,22 +567,61 @@ button, input, select { font: inherit; color: inherit; }
       <div class="card-head">
         <div>
           <h2 class="card-title">Scored Event &amp; Alert Stream</h2>
-          <p class="card-sub">Latest scored events showing top contributing Z-score driver.</p>
+          <p class="card-sub">Latest 25 scored telemetry events with top contributing Z-score driver.</p>
         </div>
       </div>
-      <div style="overflow-x:auto;max-height:360px">
+      <div class="tbl-wrap" style="max-height:360px">
         <table class="tbl">
-          <thead><tr><th>ID</th><th>Verdict</th><th>Risk</th><th>Top Driver</th><th>Latency</th></tr></thead>
+          <thead><tr><th>ID</th><th>Verdict</th><th>Risk</th><th>Top Driver</th><th>Inf. Latency</th></tr></thead>
           <tbody id="eventsTbl"></tbody>
         </table>
       </div>
     </div>
-  </div>
+  </section>
 </main>
+
+<div class="modal-backdrop" id="metricsModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="metricsModalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h3 class="card-title" id="metricsModalTitle">Prometheus <span class="mono">/metrics</span> Live Scrape</h3>
+        <p class="card-sub" id="metricsScrapeMeta">Fetching live exposition...</p>
+      </div>
+      <div class="controls">
+        <button class="btn sm" onclick="fetchMetricsPreview()">Refresh</button>
+        <button class="btn sm" onclick="copyMetricsText()">Copy</button>
+        <a class="btn sm" href="/metrics" target="_blank" rel="noopener">Raw /metrics ↗</a>
+        <button class="btn sm primary" onclick="closeMetricsModal()">Close</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div id="metricsPills" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+      <pre class="prom-pre" id="metricsBody"></pre>
+    </div>
+  </div>
+</div>
+
 <div id="toastSlot"></div>
 
 <script>
-const state = { ov: null, timer: null };
+const FEATURE_NAMES = ['latency_ms', 'amount_inr', 'error_rate', 'tx_velocity', 'cpu_pct', 'payload_kb'];
+const PRESETS = {
+  normal: { latency_ms: 84.5, amount_inr: 2400, error_rate: 0.012, tx_velocity: 14.2, cpu_pct: 43.0, payload_kb: 18.8 },
+  fraud:  { latency_ms: 96.0, amount_inr: 34500, error_rate: 0.024, tx_velocity: 78.0, cpu_pct: 52.0, payload_kb: 24.0 },
+  outage: { latency_ms: 640.0, amount_inr: 2650, error_rate: 0.44, tx_velocity: 18.0, cpu_pct: 95.5, payload_kb: 21.0 },
+  exfil:  { latency_ms: 145.0, amount_inr: 3100, error_rate: 0.03, tx_velocity: 26.0, cpu_pct: 91.0, payload_kb: 188.0 },
+};
+
+const state = {
+  ov: null,
+  timer: null,
+  ws: null,
+  wsReconnectTimer: null,
+  wsRetryMs: 1000,
+  chartPoints: [],
+  selectedEventId: null,
+  rawMetricsText: '',
+};
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
@@ -202,6 +629,7 @@ function esc(s) {
 
 function showToast(msg) {
   const s = document.getElementById('toastSlot');
+  while (s.children.length >= 2) s.firstChild.remove();
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
@@ -211,7 +639,19 @@ function showToast(msg) {
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) {
+    const txt = await r.text();
+    let msg = txt;
+    try {
+      const parsed = JSON.parse(txt);
+      if (Array.isArray(parsed.detail)) {
+        msg = parsed.detail.map((d) => `${(d.loc || []).slice(-1)[0] || 'input'}: ${d.msg}`).join('; ');
+      } else if (parsed.detail) {
+        msg = String(parsed.detail);
+      }
+    } catch (_) {}
+    throw new Error(msg || `HTTP ${r.status}`);
+  }
   return r.json();
 }
 
@@ -220,31 +660,82 @@ function driftBadge(status) {
   return `<span class="pill ${cls}">${esc(status)}</span>`;
 }
 
+function syncContamLabel(val) {
+  const n = Number(val);
+  document.getElementById('contamReadout').textContent = `${n.toFixed(2)} (${Math.round(n * 100)}%)`;
+}
+
+function renderConfusion(conf) {
+  if (!conf || typeof conf.tp !== 'number') {
+    return '<span class="small">n/a</span>';
+  }
+  return `
+    <div class="conf-grid" title="Holdout confusion matrix (${conf.holdout_total || 150} samples)">
+      <span class="conf-chip">TP ${conf.tp}</span>
+      <span class="conf-chip">FP ${conf.fp}</span>
+      <span class="conf-chip">FN ${conf.fn}</span>
+      <span class="conf-chip">TN ${conf.tn}</span>
+    </div>
+  `;
+}
+
 function renderAll(ov) {
   state.ov = ov;
   const active = ov.active_model;
   const stats = ov.stats;
   const drift = ov.drift;
+  const anomRate = ((stats.anomalies / Math.max(1, stats.total_events)) * 100).toFixed(1);
+  const shaShort = active.checksum_prefix || String(active.checksum || '').slice(0, 12);
 
+  document.getElementById('scorerModelPill').textContent = `Active: ${active.version}`;
   document.getElementById('kpis').innerHTML = `
-    <div class="card kpi"><div class="kpi-lbl">Active Model</div><div class="kpi-val mono">${esc(active.version)}</div><div class="kpi-sub">Holdout F1: ${(active.val_f1 * 100).toFixed(1)}%</div></div>
-    <div class="card kpi"><div class="kpi-lbl">Events Scored</div><div class="kpi-val">${stats.total_events}</div><div class="kpi-sub">Avg ${stats.avg_inference_ms} ms/event</div></div>
-    <div class="card kpi"><div class="kpi-lbl">Anomalies Flagged</div><div class="kpi-val" style="color:var(--red)">${stats.anomalies}</div><div class="kpi-sub">${((stats.anomalies / Math.max(1, stats.total_events)) * 100).toFixed(1)}% stream rate</div></div>
-    <div class="card kpi"><div class="kpi-lbl">Max Feature PSI</div><div class="kpi-val">${drift.max_psi}</div><div class="kpi-sub">${drift.drifted_features} feature(s) shifted</div></div>
-    <div class="card kpi"><div class="kpi-lbl">Drift Status</div><div style="margin-top:8px">${driftBadge(drift.status)}</div><div class="kpi-sub">Window: ${drift.window_size} events</div></div>
+    <div class="card kpi">
+      <div class="kpi-lbl">Active Model</div>
+      <div class="kpi-val mono">${esc(active.version)}</div>
+      <div class="kpi-sub">F1 ${(active.val_f1 * 100).toFixed(1)}% · sha256:${esc(shaShort)}</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-lbl">Events Scored</div>
+      <div class="kpi-val">${stats.total_events}</div>
+      <div class="kpi-sub">Avg ${stats.avg_inference_ms} ms / event</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-lbl">Anomalies Flagged</div>
+      <div class="kpi-val" style="color:var(--red)">${stats.anomalies}</div>
+      <div class="kpi-sub">${anomRate}% stream anomaly rate</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-lbl">Max Feature PSI</div>
+      <div class="kpi-val">${drift.max_psi}</div>
+      <div class="kpi-sub">${drift.drifted_features} critical drifted feature(s)</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-lbl">Drift Status</div>
+      <div style="margin-top:6px">${driftBadge(drift.status)}</div>
+      <div class="kpi-sub">Window: ${drift.window_size} / ${drift.baseline_size} baseline</div>
+    </div>
   `;
 
   document.getElementById('driftPill').innerHTML = driftBadge(drift.status);
 
-  document.getElementById('modelsTbl').innerHTML = ov.versions.map((v) => `
-    <tr>
-      <td class="mono" style="font-weight:600">${esc(v.version)} ${v.is_active ? '<span class="pill green">ACTIVE</span>' : ''}</td>
-      <td class="mono">${(v.val_f1 * 100).toFixed(1)}%</td>
-      <td class="mono">${(v.val_precision * 100).toFixed(0)}% / ${(v.val_recall * 100).toFixed(0)}%</td>
-      <td class="mono">${v.train_samples}</td>
-      <td>${v.is_active ? '<span class="small">Live</span>' : `<button class="btn sm" onclick="rollbackModel('${esc(v.version)}')">Activate</button>`}</td>
-    </tr>
-  `).join('');
+  document.getElementById('modelsTbl').innerHTML = ov.versions.map((v) => {
+    const prefix = v.checksum_prefix || String(v.checksum || '').slice(0, 12);
+    return `
+      <tr>
+        <td>
+          <div class="mono" style="font-weight:600">${esc(v.version)} ${v.is_active ? '<span class="pill green">ACTIVE</span>' : ''}</div>
+          <div class="mono small" title="Full SHA-256: ${esc(v.checksum)}">sha256:${esc(prefix)}</div>
+          <div class="mono small">c=${Number(v.contamination).toFixed(2)} · n=${v.train_samples}</div>
+        </td>
+        <td>
+          <div class="mono" style="font-weight:600">${(v.val_f1 * 100).toFixed(1)}%</div>
+          <div class="small mono">P ${(v.val_precision * 100).toFixed(0)}% / R ${(v.val_recall * 100).toFixed(0)}%</div>
+        </td>
+        <td>${renderConfusion(v.confusion)}</td>
+        <td>${v.is_active ? '<span class="small">Live</span>' : `<button class="btn sm" onclick="rollbackModel('${esc(v.version)}')">Activate</button>`}</td>
+      </tr>
+    `;
+  }).join('');
 
   document.getElementById('driftTbl').innerHTML = (drift.features || []).map((f) => {
     const pct = Math.min(100, Math.round((f.psi / 0.4) * 100));
@@ -254,44 +745,283 @@ function renderAll(ov) {
         <td class="mono">${esc(f.feature)}</td>
         <td class="mono"><span class="psi-track"><i class="psi-fill" style="width:${pct}%;background:${col}"></i></span>${f.psi}</td>
         <td class="mono">${f.ks_stat} <span class="small">(p=${f.ks_pvalue})</span></td>
-        <td class="mono">${f.baseline_mean} -&gt; ${f.live_mean}</td>
+        <td class="mono">${f.baseline_mean} &rarr; ${f.live_mean}</td>
         <td>${driftBadge(f.status)}</td>
       </tr>
     `;
   }).join('');
 
   document.getElementById('eventsTbl').innerHTML = ov.recent_events.slice(0, 25).map((e) => `
-    <tr>
+    <tr class="clickable" onclick="inspectEventById(${e.id})">
       <td class="mono">#${e.id}</td>
       <td><span class="pill ${e.is_anomaly ? 'red' : 'green'}">${esc(e.verdict)}</span></td>
-      <td class="mono">${e.risk_score.toFixed(3)}</td>
+      <td class="mono">${Number(e.risk_score).toFixed(3)}</td>
       <td class="mono">${esc(e.top_feature)} (z=${e.top_zscore})</td>
-      <td class="mono">${e.latency_ms} ms</td>
+      <td class="mono">${e.inference_ms ?? e.latency_ms} ms</td>
     </tr>
   `).join('');
 
   renderTimelineChart(ov.recent_events.slice(0, 50).reverse());
 }
 
+function inspectEventById(id) {
+  if (!state.ov) return;
+  const ev = state.ov.recent_events.find((r) => r.id === id);
+  if (!ev) return;
+  state.selectedEventId = id;
+  updateInspectStrip(ev);
+}
+
+function updateInspectStrip(ev) {
+  const box = document.getElementById('chartInspect');
+  if (!ev) return;
+  const verdictCls = ev.is_anomaly ? 'red' : 'green';
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span class="pill ${verdictCls}">${esc(ev.verdict)}</span>
+      <span class="mono" style="font-weight:600">#${ev.id}</span>
+      <span class="mono">risk=${Number(ev.risk_score).toFixed(3)}</span>
+      <span class="mono">driver=${esc(ev.top_feature)} (z=${ev.top_zscore})</span>
+    </div>
+    <div class="mono small">lat=${ev.latency_ms}ms · amt=${ev.amount_inr} · err=${ev.error_rate} · vel=${ev.tx_velocity} · cpu=${ev.cpu_pct}% · kb=${ev.payload_kb}</div>
+  `;
+}
+
 function renderTimelineChart(events) {
   const slot = document.getElementById('chartSlot');
-  if (!events.length) { slot.innerHTML = ''; return; }
-  const w = 680, h = 166, pad = 14;
-  const threshY = pad + (1 - 0.5) * (h - 2 * pad);
+  if (!events.length) {
+    slot.innerHTML = '<div class="small" style="padding:24px;text-align:center">No scored events yet.</div>';
+    return;
+  }
+
+  const W = 720, H = 235;
+  const padL = 48, padR = 18, padT = 18, padB = 38;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const yFor = (val) => padT + (1 - Math.min(1, Math.max(0, val))) * plotH;
+  const threshY = yFor(0.5);
+
   const pts = events.map((e, i) => {
-    const x = pad + (i / Math.max(1, events.length - 1)) * (w - 2 * pad);
-    const y = pad + (1 - Math.min(1, Math.max(0, e.risk_score))) * (h - 2 * pad);
-    return { x, y, anom: e.is_anomaly };
+    const x = padL + (i / Math.max(1, events.length - 1)) * plotW;
+    const y = yFor(e.risk_score);
+    return { x, y, ev: e };
   });
+  state.chartPoints = pts;
+
+  const yTicks = [1.0, 0.75, 0.5, 0.25, 0.0];
+  const gridSvg = yTicks.map((t) => {
+    const y = yFor(t).toFixed(1);
+    const isThresh = t === 0.5;
+    return `
+      <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${isThresh ? '#ef4444' : '#1e293b'}" stroke-width="${isThresh ? 1.4 : 1}" ${isThresh ? 'stroke-dasharray="5 4" stroke-opacity="0.78"' : ''} />
+      <text x="${padL - 7}" y="${Number(y) + 3.5}" text-anchor="end" font-size="10.5" font-family="JetBrains Mono, monospace" fill="${isThresh ? '#f87171' : '#94a3b8'}">${t.toFixed(2)}</text>
+    `;
+  }).join('');
+
+  const firstEv = events[0];
+  const midEv = events[Math.floor(events.length / 2)];
+  const lastEv = events[events.length - 1];
+  const xTickIndices = events.length >= 3 ? [0, Math.floor(events.length / 2), events.length - 1] : [0, events.length - 1];
+  const xTicksSvg = [...new Set(xTickIndices)].map((idx) => {
+    const p = pts[idx];
+    const anchor = idx === 0 ? 'start' : idx === events.length - 1 ? 'end' : 'middle';
+    return `<text x="${p.x.toFixed(1)}" y="${H - 18}" text-anchor="${anchor}" font-size="10.5" font-family="JetBrains Mono, monospace" fill="#94a3b8">#${p.ev.id}</text>`;
+  }).join('');
+
   const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const dots = pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.anom ? 4 : 2.5}" fill="${p.anom ? '#ef4444' : '#38bdf8'}" />`).join('');
+  const areaPts = `${padL},${(padT + plotH).toFixed(1)} ${poly} ${(padL + plotW).toFixed(1)},${(padT + plotH).toFixed(1)}`;
+
+  const dotsSvg = pts.map((p, idx) => {
+    const anom = p.ev.is_anomaly;
+    return `
+      <g class="chart-node" data-idx="${idx}" style="cursor:pointer">
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="10" fill="transparent" />
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${anom ? 4.4 : 2.8}" fill="${anom ? '#ef4444' : '#38bdf8'}" stroke="#090e1a" stroke-width="1.2" />
+      </g>
+    `;
+  }).join('');
+
   slot.innerHTML = `
-    <svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="none">
-      <line x1="${pad}" y1="${threshY}" x2="${w - pad}" y2="${threshY}" stroke="#ef4444" stroke-dasharray="4 4" stroke-opacity="0.55" />
-      <polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${poly}" />
-      ${dots}
+    <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Anomaly Risk Score Timeline">
+      <defs>
+        <linearGradient id="riskArea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.24" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.01" />
+        </linearGradient>
+      </defs>
+      <rect x="${padL}" y="${padT}" width="${plotW}" height="${(threshY - padT).toFixed(1)}" fill="rgba(239, 68, 68, 0.06)" />
+      ${gridSvg}
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#334155" stroke-width="1" />
+      <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#334155" stroke-width="1" />
+      <rect x="${padL + 6}" y="${(threshY - 17).toFixed(1)}" width="128" height="14" rx="3" fill="#0d1424" fill-opacity="0.88" />
+      <text x="${padL + 10}" y="${(threshY - 6).toFixed(1)}" text-anchor="start" font-size="10" font-family="JetBrains Mono, monospace" fill="#f87171">0.50 threshold</text>
+      <polygon fill="url(#riskArea)" points="${areaPts}" />
+      <polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" points="${poly}" />
+      ${dotsSvg}
+      ${xTicksSvg}
+      <text x="${padL + plotW / 2}" y="${H - 3}" text-anchor="middle" font-size="10.5" fill="#94a3b8">Event Sequence (#${firstEv.id} &rarr; #${lastEv.id}, ${events.length} pts)</text>
+      <text x="12" y="${padT + plotH / 2}" text-anchor="middle" font-size="10.5" fill="#94a3b8" transform="rotate(-90 12 ${padT + plotH / 2})">Risk Score</text>
     </svg>
   `;
+
+  slot.querySelectorAll('.chart-node').forEach((node) => {
+    const idx = Number(node.getAttribute('data-idx'));
+    node.addEventListener('mouseenter', () => showChartTooltip(idx));
+    node.addEventListener('click', () => {
+      const pt = state.chartPoints[idx];
+      if (pt) {
+        state.selectedEventId = pt.ev.id;
+        updateInspectStrip(pt.ev);
+        showChartTooltip(idx);
+      }
+    });
+  });
+  slot.addEventListener('mouseleave', hideChartTooltip);
+
+  if (state.selectedEventId) {
+    const matched = events.find((e) => e.id === state.selectedEventId);
+    if (matched) updateInspectStrip(matched);
+  }
+}
+
+function showChartTooltip(idx) {
+  const pt = state.chartPoints[idx];
+  const tip = document.getElementById('chartTooltip');
+  const box = document.getElementById('chartBox');
+  if (!pt || !tip || !box) return;
+  const ev = pt.ev;
+  updateInspectStrip(ev);
+  tip.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
+      <span class="mono" style="font-weight:700">#${ev.id}</span>
+      <span class="pill ${ev.is_anomaly ? 'red' : 'green'}">${esc(ev.verdict)}</span>
+    </div>
+    <div class="mono">risk: <strong>${Number(ev.risk_score).toFixed(4)}</strong></div>
+    <div class="mono small">driver: ${esc(ev.top_feature)} (z=${ev.top_zscore})</div>
+    <div class="mono small">lat ${ev.latency_ms}ms · amt ${ev.amount_inr} · cpu ${ev.cpu_pct}%</div>
+  `;
+  tip.style.display = 'block';
+  const boxW = box.clientWidth;
+  const leftPct = pt.x / 720;
+  const topPct = pt.y / 235;
+  const rawLeft = leftPct * boxW + 12;
+  const clampedLeft = Math.min(Math.max(8, rawLeft), Math.max(8, boxW - 220));
+  const rawTop = topPct * box.clientHeight - 16;
+  tip.style.left = `${clampedLeft}px`;
+  tip.style.top = `${Math.max(8, rawTop)}px`;
+}
+
+function hideChartTooltip() {
+  const tip = document.getElementById('chartTooltip');
+  if (tip) tip.style.display = 'none';
+}
+
+function applyPreset(name) {
+  const p = PRESETS[name];
+  if (!p) return;
+  FEATURE_NAMES.forEach((f) => {
+    const el = document.getElementById(`f_${f}`);
+    if (el) el.value = p[f];
+  });
+  hideScorerErr();
+}
+
+function showScorerErr(msg) {
+  const el = document.getElementById('scorerErr');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function hideScorerErr() {
+  const el = document.getElementById('scorerErr');
+  el.textContent = '';
+  el.style.display = 'none';
+}
+
+function renderCustomScoreResult(res) {
+  const panel = document.getElementById('scorerResult');
+  const riskPct = Math.min(100, Math.max(0, Math.round(res.risk_score * 100)));
+  const zMap = res.feature_zscores || {};
+  const maxZ = Math.max(3.5, ...Object.values(zMap).map((v) => Number(v) || 0));
+
+  const zRows = FEATURE_NAMES.map((feat) => {
+    const z = Number(zMap[feat] ?? 0);
+    const pct = Math.min(100, Math.round((z / maxZ) * 100));
+    const isTop = feat === res.top_feature;
+    const barCol = z >= 3 ? 'var(--red)' : z >= 1.8 ? 'var(--amber)' : 'var(--cyan-soft)';
+    return `
+      <div class="z-row ${isTop ? 'top' : ''}">
+        <span class="mono z-name">${esc(feat)}${isTop ? ' ★' : ''}</span>
+        <div class="z-track"><div class="z-fill" style="width:${pct}%;background:${barCol}"></div></div>
+        <span class="mono" style="text-align:right">z=${z.toFixed(2)}</span>
+      </div>
+    `;
+  }).join('');
+
+  panel.innerHTML = `
+    <div class="result-top">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="pill ${res.is_anomaly ? 'red' : 'green'}" style="font-size:12px;padding:3px 11px">${esc(res.verdict)}</span>
+        <span class="mono" style="font-size:14px;font-weight:700">Risk ${Number(res.risk_score).toFixed(4)}</span>
+        <span class="mono small">raw=${res.raw_decision}</span>
+      </div>
+      <div class="mono small">Event #${res.id} · ${esc(res.model_version)} · ${res.inference_ms} ms</div>
+    </div>
+    <div>
+      <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:5px">
+        <span>0.00 (Normal)</span>
+        <span>Threshold 0.50</span>
+        <span>1.00 (Severe)</span>
+      </div>
+      <div class="risk-meter">
+        <div class="risk-meter-fill" style="width:${riskPct}%;background:${res.is_anomaly ? 'var(--red)' : 'var(--green)'}"></div>
+        <div class="risk-meter-thresh" title="0.50 Anomaly Threshold"></div>
+      </div>
+    </div>
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="font-size:12px;font-weight:600;color:var(--soft)">Per-Feature Robust Z-Score Attribution</span>
+        <span class="mono small">Top: ${esc(res.top_feature)} (z=${res.top_zscore})</span>
+      </div>
+      <div class="z-list">${zRows}</div>
+    </div>
+  `;
+}
+
+async function submitCustomScore(e) {
+  e.preventDefault();
+  hideScorerErr();
+  const payload = {};
+  for (const feat of FEATURE_NAMES) {
+    const raw = document.getElementById(`f_${feat}`).value;
+    const num = Number(raw);
+    if (raw === '' || !Number.isFinite(num) || num < 0) {
+      showScorerErr(`Invalid ${feat}: must be a finite non-negative number.`);
+      return;
+    }
+    payload[feat] = num;
+  }
+
+  const btn = document.getElementById('scoreSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Scoring...';
+  try {
+    const scored = await api('/api/score', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    renderCustomScoreResult(scored);
+    state.selectedEventId = scored.id;
+    const ov = await api('/api/overview');
+    renderAll(ov);
+    showToast(`Scored custom event #${scored.id}: ${scored.verdict} (risk=${scored.risk_score.toFixed(3)}).`);
+  } catch (err) {
+    showScorerErr(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Score Event';
+  }
 }
 
 async function stepStream(mode, count) {
@@ -309,16 +1039,24 @@ async function stepStream(mode, count) {
 }
 
 async function retrainModel() {
+  const slider = document.getElementById('contamSlider');
+  const contam = Number(slider.value);
+  const btn = document.getElementById('retrainBtn');
+  btn.disabled = true;
+  btn.textContent = 'Training...';
   try {
     const res = await api('/api/model/retrain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contamination: 0.04 }),
+      body: JSON.stringify({ contamination: contam }),
     });
     renderAll(res.overview);
-    showToast(`Trained and promoted ${res.active_model.version} (F1=${(res.active_model.val_f1 * 100).toFixed(1)}%).`);
+    showToast(`Trained & promoted ${res.active_model.version} (c=${contam.toFixed(2)}, F1=${(res.active_model.val_f1 * 100).toFixed(1)}%).`);
   } catch (err) {
     showToast(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Retrain Model';
   }
 }
 
@@ -337,9 +1075,14 @@ async function rollbackModel(version) {
 }
 
 async function resetDemo() {
-  const res = await api('/api/demo/reset', { method: 'POST' });
-  renderAll(res.overview);
-  showToast('Reset telemetry stream and active model to v1 baseline.');
+  try {
+    const res = await api('/api/demo/reset', { method: 'POST' });
+    state.selectedEventId = null;
+    renderAll(res.overview);
+    showToast('Reset telemetry stream and active model to v1 baseline.');
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 
 function toggleAuto() {
@@ -354,19 +1097,134 @@ function toggleAuto() {
   }
 }
 
+function formatPromHtml(raw) {
+  return raw.trimEnd().split('\n').map((line) => {
+    if (line.startsWith('#')) return `<span class="prom-comment">${esc(line)}</span>`;
+    const m = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+(.+)$/);
+    if (!m) return esc(line);
+    const [, name, labels, val] = m;
+    return `<span class="prom-metric">${esc(name)}</span>${labels ? `<span class="prom-label">${esc(labels)}</span>` : ''} <span class="prom-val">${esc(val)}</span>`;
+  }).join('\n');
+}
+
+async function fetchMetricsPreview() {
+  const metaEl = document.getElementById('metricsScrapeMeta');
+  const bodyEl = document.getElementById('metricsBody');
+  const pillsEl = document.getElementById('metricsPills');
+  try {
+    const res = await fetch('/metrics', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const txt = await res.text();
+    state.rawMetricsText = txt;
+    bodyEl.innerHTML = formatPromHtml(txt);
+    const lines = txt.trim().split('\n').filter((l) => l && !l.startsWith('#'));
+    metaEl.textContent = `Scraped at ${new Date().toLocaleTimeString()} · ${lines.length} metric series`;
+
+    const extract = (prefix) => {
+      const hit = lines.find((l) => l.startsWith(prefix));
+      return hit ? hit.split(/\s+/).pop() : 'n/a';
+    };
+    pillsEl.innerHTML = `
+      <span class="pill cyan mono">events_total=${esc(extract('streamguard_events_total'))}</span>
+      <span class="pill red mono">anomalies_total=${esc(extract('streamguard_anomalies_total'))}</span>
+      <span class="pill green mono">active_f1=${esc(extract('streamguard_active_model_f1'))}</span>
+      <span class="pill amber mono">max_psi=${esc(extract('streamguard_max_psi'))}</span>
+    `;
+  } catch (err) {
+    metaEl.textContent = `Failed to scrape /metrics: ${err.message}`;
+  }
+}
+
+function openMetricsModal() {
+  const modal = document.getElementById('metricsModal');
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  fetchMetricsPreview();
+}
+
+function closeMetricsModal() {
+  const modal = document.getElementById('metricsModal');
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+async function copyMetricsText() {
+  if (!state.rawMetricsText) return;
+  try {
+    await navigator.clipboard.writeText(state.rawMetricsText);
+    showToast('Copied Prometheus /metrics payload.');
+  } catch (_) {
+    showToast('Copy unavailable in this browser context.');
+  }
+}
+
+document.getElementById('metricsModal').addEventListener('click', (ev) => {
+  if (ev.target.id === 'metricsModal') closeMetricsModal();
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') closeMetricsModal();
+});
+
+function setWsBadge(text, cls) {
+  const badge = document.getElementById('wsBadge');
+  badge.textContent = text;
+  badge.className = `pill ${cls}`;
+}
+
+function scheduleWsReconnect() {
+  if (state.wsReconnectTimer) return;
+  const delay = state.wsRetryMs;
+  setWsBadge(`WS: RECONNECTING (${Math.round(delay / 1000)}s)`, 'amber');
+  state.wsReconnectTimer = setTimeout(() => {
+    state.wsReconnectTimer = null;
+    state.wsRetryMs = Math.min(10000, state.wsRetryMs * 2);
+    connectWs();
+  }, delay);
+}
+
 function connectWs() {
+  if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${proto}//${location.host}/ws/stream`);
-  const badge = document.getElementById('wsBadge');
-  ws.onopen = () => { badge.textContent = 'WS: LIVE'; badge.className = 'pill green'; };
-  ws.onclose = () => { badge.textContent = 'WS: RECONNECTING'; badge.className = 'pill amber'; setTimeout(connectWs, 3000); };
+  state.ws = ws;
+  setWsBadge('WS: CONNECTING', 'cyan');
+
+  ws.onopen = () => {
+    state.wsRetryMs = 1000;
+    if (state.wsReconnectTimer) {
+      clearTimeout(state.wsReconnectTimer);
+      state.wsReconnectTimer = null;
+    }
+    setWsBadge('WS: LIVE', 'green');
+  };
+
+  ws.onerror = () => {
+    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+      ws.close();
+    }
+  };
+
+  ws.onclose = () => {
+    if (state.ws === ws) state.ws = null;
+    scheduleWsReconnect();
+  };
+
   ws.onmessage = (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (msg.overview) renderAll(msg.overview);
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.overview) renderAll(msg.overview);
+    } catch (_) {}
   };
 }
 
-api('/api/overview').then(renderAll).then(connectWs);
+api('/api/overview')
+  .then((ov) => {
+    renderAll(ov);
+    connectWs();
+  })
+  .catch((err) => showToast(`Initial load error: ${err.message}`));
 </script>
 </body>
 </html>

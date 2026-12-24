@@ -1,4 +1,5 @@
 from __future__ import annotations
+from functools import lru_cache
 import hashlib
 import pickle
 import time
@@ -68,6 +69,39 @@ def _to_matrix(rows: list[dict[str, float]]) -> np.ndarray:
     return np.array([[float(r[f]) for f in FEATURES] for r in rows], dtype=np.float64)
 
 
+def evaluate_holdout(
+    scaler: RobustScaler,
+    clf: IsolationForest,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Evaluate trained pipeline on deterministic normal + anomaly holdout split."""
+    val_normal = generate_baseline(120, seed=seed + 101)
+    val_anom = generate_anomalies(30, seed=seed + 202)
+    X_val = scaler.transform(_to_matrix(val_normal + val_anom))
+    preds = (clf.predict(X_val) == -1).astype(int)
+    truth = np.array([0] * len(val_normal) + [1] * len(val_anom))
+
+    tp = int(np.sum((preds == 1) & (truth == 1)))
+    fp = int(np.sum((preds == 1) & (truth == 0)))
+    fn = int(np.sum((preds == 0) & (truth == 1)))
+    tn = int(np.sum((preds == 0) & (truth == 0)))
+    precision = round(tp / max(1, tp + fp), 4)
+    recall = round(tp / max(1, tp + fn), 4)
+    f1 = round((2 * precision * recall) / max(1e-9, precision + recall), 4)
+    return {
+        "val_precision": precision,
+        "val_recall": recall,
+        "val_f1": f1,
+        "confusion": {
+            "tp": tp,
+            "fp": fp,
+            "fn": fn,
+            "tn": tn,
+            "holdout_total": int(len(truth)),
+        },
+    }
+
+
 def train_detector(
     train_rows: list[dict[str, float]],
     contamination: float = 0.04,
@@ -85,19 +119,7 @@ def train_detector(
     )
     clf.fit(X_scaled)
 
-    # Validation split: clean normal vs synthetic labeled anomaly holdout
-    val_normal = generate_baseline(120, seed=seed + 101)
-    val_anom = generate_anomalies(30, seed=seed + 202)
-    X_val = scaler.transform(_to_matrix(val_normal + val_anom))
-    preds = (clf.predict(X_val) == -1).astype(int)
-    truth = np.array([0] * len(val_normal) + [1] * len(val_anom))
-
-    tp = int(np.sum((preds == 1) & (truth == 1)))
-    fp = int(np.sum((preds == 1) & (truth == 0)))
-    fn = int(np.sum((preds == 0) & (truth == 1)))
-    precision = round(tp / max(1, tp + fp), 4)
-    recall = round(tp / max(1, tp + fn), 4)
-    f1 = round((2 * precision * recall) / max(1e-9, precision + recall), 4)
+    metrics = evaluate_holdout(scaler, clf, seed=seed)
 
     medians = scaler.center_.tolist()
     scales = [float(s) if float(s) > 1e-6 else 1.0 for s in scaler.scale_.tolist()]
@@ -109,15 +131,21 @@ def train_detector(
         "checksum": checksum,
         "contamination": contamination,
         "train_samples": len(train_rows),
-        "val_precision": precision,
-        "val_recall": recall,
-        "val_f1": f1,
+        "val_precision": metrics["val_precision"],
+        "val_recall": metrics["val_recall"],
+        "val_f1": metrics["val_f1"],
+        "confusion": metrics["confusion"],
     }
+
+
+@lru_cache(maxsize=8)
+def _load_bundle(artifact_bytes: bytes) -> dict[str, Any]:
+    return pickle.loads(artifact_bytes)
 
 
 def score_event(artifact_bytes: bytes, event: dict[str, float]) -> dict[str, Any]:
     t0 = time.perf_counter()
-    bundle = pickle.loads(artifact_bytes)
+    bundle = _load_bundle(artifact_bytes)
     scaler: RobustScaler = bundle["scaler"]
     clf: IsolationForest = bundle["clf"]
     medians = bundle["medians"]
