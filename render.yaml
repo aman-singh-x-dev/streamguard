@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: streamguard-mlops
+    name: streamguard
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements.txt
