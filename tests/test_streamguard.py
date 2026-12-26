@@ -150,3 +150,45 @@ def test_websocket_snapshot_and_live_score_broadcast():
         assert msg["type"] == "score"
         assert msg["overview"]["stats"]["total_events"] >= 46
     assert client.post("/api/demo/reset").status_code == 200
+
+
+def test_batch_scoring_and_csv_export():
+    reset_system()
+    normal_ev = {
+        "latency_ms": 80.0,
+        "amount_inr": 2400.0,
+        "error_rate": 0.011,
+        "tx_velocity": 13.0,
+        "cpu_pct": 40.0,
+        "payload_kb": 18.0,
+    }
+    spike_ev = {
+        "latency_ms": 620.0,
+        "amount_inr": 32000.0,
+        "error_rate": 0.42,
+        "tx_velocity": 82.0,
+        "cpu_pct": 97.0,
+        "payload_kb": 185.0,
+    }
+
+    res = client.post("/api/score/batch", json={"events": [normal_ev, spike_ev]})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["scored"] == 2
+    assert body["anomalies"] == 1
+    assert body["events"][0]["verdict"] == "NORMAL"
+    assert body["events"][1]["verdict"] == "ANOMALY"
+
+    # Empty and oversized (>50) batches must be rejected by strict schema bounds
+    assert client.post("/api/score/batch", json={"events": []}).status_code == 422
+    assert client.post("/api/score/batch", json={"events": [normal_ev] * 51}).status_code == 422
+
+    csv_res = client.get("/api/events/export.csv")
+    assert csv_res.status_code == 200
+    assert csv_res.headers["content-type"].startswith("text/csv")
+    lines = csv_res.text.strip().splitlines()
+    assert lines[0].startswith("id,ts,model_version,verdict,risk_score,top_feature,top_zscore,")
+    assert len(lines) >= 3
+    assert any(",ANOMALY," in line for line in lines[1:])
+
+    assert client.post("/api/demo/reset").status_code == 200

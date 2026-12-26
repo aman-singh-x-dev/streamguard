@@ -1,5 +1,7 @@
 from __future__ import annotations
 import asyncio
+import csv
+import io
 import math
 import time
 from pathlib import Path
@@ -8,7 +10,7 @@ from typing import Annotated, Any, Literal
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from .drift import compute_drift_report
@@ -102,6 +104,10 @@ class RollbackRequest(BaseModel):
     version: str = Field(..., min_length=1, max_length=32)
 
 
+class BatchScoreRequest(BaseModel):
+    events: list[TelemetryEventInput] = Field(..., min_length=1, max_length=50)
+
+
 class ConnectionManager:
     def __init__(self):
         self.clients: list[WebSocket] = []
@@ -162,14 +168,51 @@ def overview():
     return _build_overview()
 
 
+def _score_and_record(event: TelemetryEventInput, active: dict[str, Any]) -> dict[str, Any]:
+    """Score a validated telemetry payload against the active model and persist it."""
+    data = event.model_dump()
+    scoring = score_event(active["artifact"], data)
+    return record_scored_event(active["version"], data, scoring)
+
+
 @app.post("/api/score")
 async def score_single(event: TelemetryEventInput):
     active = get_active_model()
-    data = event.model_dump()
-    scoring = score_event(active["artifact"], data)
-    saved = record_scored_event(active["version"], data, scoring)
+    saved = _score_and_record(event, active)
     await ws_manager.broadcast({"type": "score", "event": saved, "overview": _build_overview()})
     return saved
+
+
+@app.post("/api/score/batch")
+async def score_batch(req: BatchScoreRequest):
+    """Score a bounded batch of 1-50 telemetry events and broadcast the batch update."""
+    active = get_active_model()
+    scored_rows = [_score_and_record(event, active) for event in req.events]
+    overview_data = _build_overview()
+    await ws_manager.broadcast({"type": "batch", "events": scored_rows, "overview": overview_data})
+    return {
+        "scored": len(scored_rows),
+        "anomalies": sum(1 for row in scored_rows if row["is_anomaly"]),
+        "events": scored_rows,
+        "overview": overview_data,
+    }
+
+
+@app.get("/api/events/export.csv")
+async def export_events_csv():
+    """Download the most recent 200 scored telemetry events as CSV."""
+    rows = get_recent_events(limit=200)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    cols = ["id", "ts", "model_version", "verdict", "risk_score", "top_feature", "top_zscore", *FEATURES, "inference_ms"]
+    writer.writerow(cols)
+    for row in rows:
+        writer.writerow([row.get(col, "") for col in cols])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="streamguard_events.csv"'},
+    )
 
 
 @app.post("/api/stream/step")
