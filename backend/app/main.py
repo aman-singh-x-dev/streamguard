@@ -257,6 +257,16 @@ async def model_rollback(payload: RollbackRequest):
     return {"status": "activated", "active_model": meta, "overview": overview_data}
 
 
+@app.get("/api/models/{version}")
+def get_model_version(version: str):
+    """Fetch metadata, checksum, and holdout confusion matrix for a single registered model version."""
+    target = version.strip()
+    for meta in list_model_versions():
+        if meta["version"] == target:
+            return meta
+    raise HTTPException(404, f"Model version '{target}' not found")
+
+
 @app.post("/api/demo/reset")
 async def demo_reset():
     meta = reset_system()

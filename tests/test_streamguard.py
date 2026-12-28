@@ -191,4 +191,10 @@ def test_batch_scoring_and_csv_export():
     assert len(lines) >= 3
     assert any(",ANOMALY," in line for line in lines[1:])
 
+    model_v1 = client.get("/api/models/v1")
+    assert model_v1.status_code == 200
+    assert model_v1.json()["version"] == "v1"
+    assert "confusion" in model_v1.json()
+    assert client.get("/api/models/v999").status_code == 404
+
     assert client.post("/api/demo/reset").status_code == 200
