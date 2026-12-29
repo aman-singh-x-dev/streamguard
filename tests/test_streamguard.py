@@ -197,4 +197,10 @@ def test_batch_scoring_and_csv_export():
     assert "confusion" in model_v1.json()
     assert client.get("/api/models/v999").status_code == 404
 
+    ev_anom = client.get("/api/events?verdict=ANOMALY&limit=10")
+    assert ev_anom.status_code == 200
+    assert ev_anom.json()["count"] >= 1
+    assert all(e["verdict"] == "ANOMALY" for e in ev_anom.json()["events"])
+    assert client.get("/api/events?verdict=INVALID").status_code == 400
+
     assert client.post("/api/demo/reset").status_code == 200

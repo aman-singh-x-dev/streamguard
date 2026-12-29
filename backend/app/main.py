@@ -198,6 +198,20 @@ async def score_batch(req: BatchScoreRequest):
     }
 
 
+@app.get("/api/events")
+def list_events(verdict: str | None = None, limit: int = 50):
+    """Fetch recent scored telemetry events, optionally filtered by ANOMALY or NORMAL verdict."""
+    safe_limit = max(1, min(200, limit))
+    verdict_filter = verdict.strip().upper() if verdict else None
+    if verdict_filter and verdict_filter not in ("ANOMALY", "NORMAL"):
+        raise HTTPException(400, "Invalid verdict filter. Use ANOMALY or NORMAL.")
+    rows = get_recent_events(limit=200)
+    if verdict_filter:
+        rows = [r for r in rows if r.get("verdict") == verdict_filter]
+    rows = rows[:safe_limit]
+    return {"count": len(rows), "verdict": verdict_filter, "events": rows}
+
+
 @app.get("/api/events/export.csv")
 async def export_events_csv():
     """Download the most recent 200 scored telemetry events as CSV."""
