@@ -22,3 +22,19 @@ Run tests:
 ```bash
 pytest -v
 ```
+
+## API Reference
+
+| Endpoint | Method | Purpose |
+| :--- | :--- | :--- |
+| `/health` | `GET` | Liveness and active model summary |
+| `/api/overview` | `GET` | Active model, drift report, stats, recent events |
+| `/api/score` | `POST` | Score one telemetry event and broadcast over WebSocket |
+| `/api/score/batch` | `POST` | Validate and score 1–50 events in one request |
+| `/api/events` | `GET` | Fetch recent events (`?verdict=ANOMALY\|NORMAL&limit=N`) |
+| `/api/events/export.csv` | `GET` | Download latest 200 scored telemetry events as CSV |
+| `/api/models/{version}` | `GET` | Inspect model metadata, checksum, and confusion matrix |
+| `/api/model/retrain` | `POST` | Retrain a new IsolationForest version with chosen contamination |
+| `/api/model/rollback` | `POST` | Atomically switch the active model version |
+| `/metrics` | `GET` | Prometheus exposition metrics |
+| `/ws/stream` | `WS` | Live snapshot, score, batch, and rollback stream |
