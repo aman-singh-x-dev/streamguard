@@ -204,6 +204,27 @@ def get_event_stats() -> dict[str, Any]:
     return {"total_events": total, "anomalies": anomalies}
 
 
+def get_event_by_id(event_id: int) -> dict[str, Any] | None:
+    """Fetch a single persisted telemetry event by primary key ID."""
+    with db() as con:
+        r = con.execute(
+            "SELECT id, ts, model_version, payload, scoring FROM events WHERE id=?",
+            (event_id,),
+        ).fetchone()
+        if not r:
+            return None
+        p = json.loads(r["payload"])
+        s = json.loads(r["scoring"])
+        return {"id": r["id"], "ts": r["ts"], "model_version": r["model_version"], **p, **s}
+
+
+def clear_events() -> int:
+    """Clear scored telemetry events while preserving baseline data and model registry."""
+    with db() as con:
+        cur = con.execute("DELETE FROM events")
+        return cur.rowcount
+
+
 def retrain_new_version(contamination: float = 0.04) -> dict[str, Any]:
     recent = get_recent_events(limit=120)
     baseline = get_baseline_rows()
