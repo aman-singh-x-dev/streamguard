@@ -203,4 +203,11 @@ def test_batch_scoring_and_csv_export():
     assert all(e["verdict"] == "ANOMALY" for e in ev_anom.json()["events"])
     assert client.get("/api/events?verdict=INVALID").status_code == 400
 
+    drift_res = client.get("/api/drift?limit=40")
+    assert drift_res.status_code == 200 and "max_psi" in drift_res.json()
+    models_res = client.get("/api/models")
+    assert models_res.status_code == 200 and models_res.json()["count"] >= 1
+    h_res = client.get("/health")
+    assert h_res.status_code == 200 and h_res.json()["total_events"] >= 1
+
     assert client.post("/api/demo/reset").status_code == 200

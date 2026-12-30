@@ -155,7 +155,31 @@ def _build_overview() -> dict[str, Any]:
 @app.get("/health")
 def health():
     active = get_active_model_meta()
-    return {"status": "ok", "active_version": active["version"], "val_f1": active["val_f1"]}
+    stats = get_event_stats()
+    return {
+        "status": "ok",
+        "active_version": active["version"],
+        "val_f1": active["val_f1"],
+        "total_events": stats["total_events"],
+        "anomalies": stats["anomalies"],
+    }
+
+
+@app.get("/api/drift")
+def get_drift_snapshot(limit: int = 60):
+    """Compute a live PSI and KS-test drift report against the baseline window."""
+    safe_limit = max(10, min(200, limit))
+    recent = get_recent_events(limit=safe_limit)
+    baseline = get_baseline_rows()
+    live_feats = [{f: float(r[f]) for f in FEATURES} for r in recent]
+    return compute_drift_report(baseline, live_feats)
+
+
+@app.get("/api/models")
+def get_models():
+    """List all registered model versions ordered newest-first."""
+    versions = list_model_versions()
+    return {"count": len(versions), "models": versions}
 
 
 @app.get("/")
