@@ -37,4 +37,16 @@ pytest -v
 | `/api/model/retrain` | `POST` | Retrain a new IsolationForest version with chosen contamination |
 | `/api/model/rollback` | `POST` | Atomically switch the active model version |
 | `/metrics` | `GET` | Prometheus exposition metrics |
+| `/api/drift` | `GET` | Compute live PSI and KS-test drift snapshot against baseline |
+| `/api/models` | `GET` | List all registered model versions ordered newest-first |
+| `/api/events/{event_id}` | `GET` | Inspect a single scored event and feature Z-scores |
+| `/api/events` | `DELETE` | Clear scored events while keeping baseline & models |
 | `/ws/stream` | `WS` | Live snapshot, score, batch, and rollback stream |
+
+## Drift Threshold Guide (PSI)
+
+| PSI Range | Status | Recommended Action |
+| :--- | :--- | :--- |
+| `< 0.10` | Healthy | Continue monitoring |
+| `0.10 – 0.25` | Moderate Shift | Review feature Z-scores and recent traffic |
+| `> 0.25` | Critical Drift | Retrain a new version and validate holdout F1 |
