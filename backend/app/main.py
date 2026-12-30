@@ -17,9 +17,11 @@ from .drift import compute_drift_report
 from .ml import FEATURES, generate_anomalies, generate_baseline, score_event
 from .registry import (
     activate_version,
+    clear_events,
     get_active_model,
     get_active_model_meta,
     get_baseline_rows,
+    get_event_by_id,
     get_event_stats,
     get_recent_events,
     init_db,
@@ -251,6 +253,24 @@ async def export_events_csv():
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="streamguard_events.csv"'},
     )
+
+
+@app.get("/api/events/{event_id}")
+def get_single_event(event_id: int):
+    """Fetch a single scored telemetry event and its feature Z-scores by ID."""
+    row = get_event_by_id(event_id)
+    if not row:
+        raise HTTPException(404, f"Event {event_id} not found")
+    return row
+
+
+@app.delete("/api/events")
+async def delete_all_events():
+    """Clear scored telemetry events while preserving registered models and baseline."""
+    removed = clear_events()
+    overview_data = _build_overview()
+    await ws_manager.broadcast({"type": "reset", "overview": overview_data})
+    return {"status": "cleared", "removed": removed, "overview": overview_data}
 
 
 @app.post("/api/stream/step")

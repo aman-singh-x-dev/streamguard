@@ -210,4 +210,13 @@ def test_batch_scoring_and_csv_export():
     h_res = client.get("/health")
     assert h_res.status_code == 200 and h_res.json()["total_events"] >= 1
 
+    first_id = ev_anom.json()["events"][0]["id"]
+    single_ev = client.get(f"/api/events/{first_id}")
+    assert single_ev.status_code == 200 and single_ev.json()["id"] == first_id
+    assert client.get("/api/events/999999").status_code == 404
+
+    clr_ev = client.delete("/api/events")
+    assert clr_ev.status_code == 200 and clr_ev.json()["status"] == "cleared"
+    assert client.get("/api/events").json()["count"] == 0
+
     assert client.post("/api/demo/reset").status_code == 200
