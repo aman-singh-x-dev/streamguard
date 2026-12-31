@@ -167,6 +167,24 @@ def health():
     }
 
 
+@app.get("/api/stats")
+def get_stats():
+    """Return concise pipeline telemetry, anomaly rate, and registry counts."""
+    stats = get_event_stats()
+    active = get_active_model_meta()
+    total = int(stats["total_events"])
+    anomalies = int(stats["anomalies"])
+    rate = round((anomalies / total) * 100.0, 2) if total > 0 else 0.0
+    return {
+        "total_events": total,
+        "anomalies": anomalies,
+        "anomaly_rate_pct": rate,
+        "active_version": active["version"],
+        "model_count": len(list_model_versions()),
+        "baseline_size": len(get_baseline_rows()),
+    }
+
+
 @app.get("/api/drift")
 def get_drift_snapshot(limit: int = 60):
     """Compute a live PSI and KS-test drift report against the baseline window."""
