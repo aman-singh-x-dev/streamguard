@@ -34,7 +34,10 @@ def compute_drift_report(
     baseline_rows: list[dict[str, float]],
     live_rows: list[dict[str, float]],
 ) -> dict[str, Any]:
-    """Compare live sliding telemetry window against baseline across PSI & KS-test."""
+    """Compare live sliding telemetry window against baseline using quantile PSI and Bonferroni KS-test.
+
+    Returns INSUFFICIENT_DATA when fewer than 15 live rows or 20 baseline rows are supplied.
+    """
     if len(live_rows) < 15 or len(baseline_rows) < 20:
         return {
             "status": "INSUFFICIENT_DATA",
