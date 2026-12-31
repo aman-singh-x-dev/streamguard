@@ -50,3 +50,14 @@ pytest -v
 | `< 0.10` | Healthy | Continue monitoring |
 | `0.10 – 0.25` | Moderate Shift | Review feature Z-scores and recent traffic |
 | `> 0.25` | Critical Drift | Retrain a new version and validate holdout F1 |
+
+## Monitored Telemetry Features
+
+| Feature | Signal |
+| :--- | :--- |
+| `latency_ms` | API / service response latency (ms) |
+| `amount_inr` | Transaction value in INR |
+| `error_rate` | Fraction of failed requests (`0.0 – 1.0`) |
+| `tx_velocity` | Requests / transactions per window |
+| `cpu_pct` | Host CPU utilization percentage |
+| `payload_kb` | Request/response payload size (KB) |
