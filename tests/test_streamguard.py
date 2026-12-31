@@ -219,4 +219,18 @@ def test_batch_scoring_and_csv_export():
     assert clr_ev.status_code == 200 and clr_ev.json()["status"] == "cleared"
     assert client.get("/api/events").json()["count"] == 0
 
+
+def test_drift_insufficient_data_and_stats_api():
+    reset_system()
+    res = compute_drift_report([], [])
+    assert res["status"] == "INSUFFICIENT_DATA"
+    assert res["features"] == []
+
+    st = client.get("/api/stats")
+    assert st.status_code == 200
+    stj = st.json()
+    assert stj["total_events"] >= 1
+    assert 0.0 <= stj["anomaly_rate_pct"] <= 100.0
+    assert stj["model_count"] >= 1 and stj["baseline_size"] >= 20
+
     assert client.post("/api/demo/reset").status_code == 200
