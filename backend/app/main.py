@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from pydantic import BaseModel, Field, field_validator
 
 from .drift import compute_drift_report
-from .ml import FEATURES, generate_anomalies, generate_baseline, score_event
+from .ml import BASE_SPECS, FEATURES, generate_anomalies, generate_baseline, score_event
 from .registry import (
     activate_version,
     clear_events,
@@ -331,6 +331,34 @@ async def model_rollback(payload: RollbackRequest):
     overview_data = _build_overview()
     await ws_manager.broadcast({"type": "rollback", "overview": overview_data})
     return {"status": "activated", "active_model": meta, "overview": overview_data}
+
+
+@app.get("/api/features")
+def get_features():
+    """Return monitored telemetry features and their baseline distribution specs."""
+    return {
+        "count": len(FEATURES),
+        "features": [
+            {
+                "name": feat,
+                "baseline_mean": BASE_SPECS[feat][0],
+                "baseline_std": BASE_SPECS[feat][1],
+                "floor": BASE_SPECS[feat][2],
+            }
+            for feat in FEATURES
+        ],
+    }
+
+
+@app.get("/api/models/{version}/events")
+def get_model_events(version: str, limit: int = 50):
+    """Fetch recent scored telemetry events produced by a specific registered model version."""
+    target = version.strip()
+    if not any(m["version"] == target for m in list_model_versions()):
+        raise HTTPException(404, f"Model version '{target}' not found")
+    safe_limit = max(1, min(200, limit))
+    rows = [r for r in get_recent_events(limit=200) if r.get("model_version") == target][:safe_limit]
+    return {"version": target, "count": len(rows), "events": rows}
 
 
 @app.get("/api/models/{version}")
