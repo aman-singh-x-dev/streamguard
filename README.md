@@ -34,6 +34,8 @@ pytest -v
 | `/api/events` | `GET` | Fetch recent events (`?verdict=ANOMALY\|NORMAL&limit=N`) |
 | `/api/events/export.csv` | `GET` | Download latest 200 scored telemetry events as CSV |
 | `/api/models/{version}` | `GET` | Inspect model metadata, checksum, and confusion matrix |
+| `/api/models/{version}/events` | `GET` | Fetch recent telemetry events scored by a model version |
+| `/api/features` | `GET` | Return monitored feature definitions and baseline specs |
 | `/api/model/retrain` | `POST` | Retrain a new IsolationForest version with chosen contamination |
 | `/api/model/rollback` | `POST` | Atomically switch the active model version |
 | `/metrics` | `GET` | Prometheus exposition metrics |
@@ -61,3 +63,8 @@ pytest -v
 | `tx_velocity` | Requests / transactions per window |
 | `cpu_pct` | Host CPU utilization percentage |
 | `payload_kb` | Request/response payload size (KB) |
+
+## Verification & Deployment
+
+- Run `pytest -v` before pushing changes; tests cover drift math, strict HTTP `422` validation on NaN/Inf/negative inputs, batch scoring, WebSocket streaming, rollback, and CSV exports.
+- Deployed via `render.yaml` with zero external database or API keys required (SQLite auto-initializes and seeds baseline model `v1` on first boot).
