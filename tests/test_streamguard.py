@@ -234,3 +234,26 @@ def test_drift_insufficient_data_and_stats_api():
     assert stj["model_count"] >= 1 and stj["baseline_size"] >= 20
 
     assert client.post("/api/demo/reset").status_code == 200
+
+
+def test_features_and_per_model_events():
+    reset_system()
+    feat = client.get("/api/features")
+    assert feat.status_code == 200
+    fj = feat.json()
+    assert fj["count"] == 6
+    assert {item["name"] for item in fj["features"]} == {
+        "latency_ms",
+        "amount_inr",
+        "error_rate",
+        "tx_velocity",
+        "cpu_pct",
+        "payload_kb",
+    }
+
+    me = client.get("/api/models/v1/events?limit=10")
+    assert me.status_code == 200
+    mej = me.json()
+    assert mej["version"] == "v1" and mej["count"] >= 1
+    assert all(ev["model_version"] == "v1" for ev in mej["events"])
+    assert client.get("/api/models/v999/events").status_code == 404
